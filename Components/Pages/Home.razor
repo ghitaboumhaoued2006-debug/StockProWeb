@@ -1,0 +1,297 @@
+@page "/"
+@using Microsoft.EntityFrameworkCore
+@using StockProWeb.Data
+@using StockProWeb.Models
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Dashboard - StockPro</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <div class="d-flex align-center justify-space-between mb-10">
+        <div>
+            <MudText Typo="Typo.h4" Style="font-weight: 900; color: white; letter-spacing: -1px; font-family: 'Outfit', sans-serif;">Tableau de Bord</MudText>
+            <MudText Typo="Typo.body2" Style="color: #666; font-weight: 500;">Bon retour ! Voici l'état de votre inventaire aujourd'hui.</MudText>
+        </div>
+        <div class="d-none d-sm-flex align-center bg-dark pa-3" style="background: rgba(255,255,255,0.03); border-radius: 12px; border: 1px solid rgba(255,255,255,0.05);">
+            <MudIcon Icon="@Icons.Material.Filled.CalendarToday" Size="Size.Small" Color="Color.Info" Class="mr-2" />
+            <MudText Typo="Typo.caption" Style="color: #AAA;">@DateTime.Now.ToString("dd MMMM yyyy")</MudText>
+        </div>
+    </div>
+
+    <!-- Stats Cards -->
+    <MudGrid Class="mb-10">
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="0" Class="pa-6 glass-card glow-on-hover h-100">
+                <div class="d-flex align-center justify-space-between mb-4">
+                    <div style="background: rgba(33, 150, 243, 0.1); padding: 8px; border-radius: 8px;">
+                        <MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Info" Size="Size.Medium" />
+                    </div>
+                    <MudText Typo="Typo.caption" Style="color: #00C853; font-weight: bold; background: rgba(0, 200, 83, 0.1); padding: 2px 8px; border-radius: 20px;">+12%</MudText>
+                </div>
+                <MudText Typo="Typo.body2" Style="color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Total Produits</MudText>
+                <div class="d-flex align-end gap-2 mt-1">
+                    <MudText Typo="Typo.h3" Style="color: white; font-weight: 800; font-family: 'Outfit', sans-serif;">@_products.Count</MudText>
+                    <MudText Typo="Typo.caption" Style="color: #444; margin-bottom: 8px;">unités</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="0" Class="pa-6 glass-card glow-on-hover h-100">
+                <div class="d-flex align-center justify-space-between mb-4">
+                    <div style="background: rgba(244, 67, 54, 0.1); padding: 8px; border-radius: 8px;">
+                        <MudIcon Icon="@Icons.Material.Filled.WarningAmber" Color="Color.Error" Size="Size.Medium" />
+                    </div>
+                    @if (_products.Count(p => p.Quantity < 50) > 0)
+                    {
+                        <MudText Typo="Typo.caption" Style="color: #FF5252; font-weight: bold; background: rgba(255, 82, 82, 0.1); padding: 2px 8px; border-radius: 20px;">Critique</MudText>
+                    }
+                </div>
+                <MudText Typo="Typo.body2" Style="color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Stock Faible</MudText>
+                <div class="d-flex align-end gap-2 mt-1">
+                    <MudText Typo="Typo.h3" Style="color: white; font-weight: 800; font-family: 'Outfit', sans-serif;">@_products.Count(p => p.Quantity < 50)</MudText>
+                    <MudText Typo="Typo.caption" Style="color: #444; margin-bottom: 8px;">articles</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="0" Class="pa-6 glass-card glow-on-hover h-100">
+                <div class="d-flex align-center mb-4">
+                    <div style="background: rgba(76, 175, 80, 0.1); padding: 8px; border-radius: 8px;">
+                        <MudIcon Icon="@Icons.Material.Filled.Moving" Color="Color.Success" Size="Size.Medium" />
+                    </div>
+                </div>
+                <MudText Typo="Typo.body2" Style="color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Mouvements (24h)</MudText>
+                <div class="d-flex align-end gap-2 mt-1">
+                    <MudText Typo="Typo.h3" Style="color: white; font-weight: 800; font-family: 'Outfit', sans-serif;">52</MudText>
+                    <MudIcon Icon="@Icons.Material.Filled.ArrowUpward" Color="Color.Success" Size="Size.Small" Class="mb-2" />
+                </div>
+            </MudPaper>
+        </MudItem>
+        <MudItem xs="12" sm="6" md="3">
+            <MudPaper Elevation="0" Class="pa-6 glass-card glow-on-hover h-100" Style="border-right: 4px solid #D32F2F !important;">
+                <div class="d-flex align-center mb-4">
+                    <div style="background: rgba(255, 152, 0, 0.1); padding: 8px; border-radius: 8px;">
+                        <MudIcon Icon="@Icons.Material.Filled.AccountBalanceWallet" Color="Color.Warning" Size="Size.Medium" />
+                    </div>
+                </div>
+                <MudText Typo="Typo.body2" Style="color: #888; font-weight: 600; text-transform: uppercase; letter-spacing: 1px;">Valeur Totale</MudText>
+                <div class="d-flex align-end gap-1 mt-1">
+                    <MudText Typo="Typo.h3" Style="color: white; font-weight: 800; font-family: 'Outfit', sans-serif;">@(_products.Sum(p => p.Price * p.Quantity).ToString("N0"))</MudText>
+                    <MudText Typo="Typo.caption" Style="color: #444; margin-bottom: 8px;">DH</MudText>
+                </div>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+
+    <MudGrid>
+        <!-- Project Table -->
+        <MudItem xs="12" lg="8">
+            <MudPaper Elevation="0" Class="pa-6 glass-card">
+                <div class="d-flex align-center justify-space-between mb-6">
+                    <div>
+                        <MudText Typo="Typo.h6" Style="color: white; font-weight: 700;">Inventaire Récent</MudText>
+                        <MudText Typo="Typo.caption" Style="color: #555;">Derniers articles ajoutés ou modifiés</MudText>
+                    </div>
+                    <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small" Style="border-radius: 8px; text-transform: none;">Tout voir</MudButton>
+                </div>
+                
+                <MudTable Items="@_products.Take(5)" Elevation="0" Hover="true" Breakpoint="Breakpoint.Sm" Style="background: transparent;">
+                    <HeaderContent>
+                        <MudTh Style="color: #444; font-size: 10px; font-weight: 900; letter-spacing: 1.5px; border-bottom: 1px solid rgba(255,255,255,0.03);">ARTICLE</MudTh>
+                        <MudTh Style="color: #444; font-size: 10px; font-weight: 900; letter-spacing: 1.5px; border-bottom: 1px solid rgba(255,255,255,0.03);">CATÉGORIE</MudTh>
+                        <MudTh Style="color: #444; font-size: 10px; font-weight: 900; letter-spacing: 1.5px; border-bottom: 1px solid rgba(255,255,255,0.03);">STOCK</MudTh>
+                        <MudTh Style="color: #444; font-size: 10px; font-weight: 900; letter-spacing: 1.5px; border-bottom: 1px solid rgba(255,255,255,0.03);">ACTION</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd>
+                            <div class="d-flex align-center">
+                                <div class="pa-2 mr-3" style="background: rgba(255,255,255,0.03); border-radius: 8px;">
+                                    <MudIcon Icon="@Icons.Material.Filled.Inventory" Size="Size.Small" Style="color: #666;" />
+                                </div>
+                                <div>
+                                    <MudText Typo="Typo.body2" Style="color: white; font-weight: 600;">@context.Name</MudText>
+                                    <MudText Typo="Typo.caption" Style="color: #444;">ID: #@context.Id.ToString("D4")</MudText>
+                                </div>
+                            </div>
+                        </MudTd>
+                        <MudTd>
+                            <MudChip T="string" Size="Size.Small" Label="true" Style="@(GetCategoryStyle(context.CategoryId))" Class="ma-0">
+                                @GetCategoryName(context.CategoryId)
+                            </MudChip>
+                        </MudTd>
+                        <MudTd>
+                            <div style="width: 120px;">
+                                <div class="d-flex justify-space-between mb-1">
+                                    <MudText Typo="Typo.caption" Style="color: #888;">@context.Quantity</MudText>
+                                    <MudText Typo="Typo.caption" Style="color: #444;">1,000 max</MudText>
+                                </div>
+                                <MudProgressLinear Color="@GetQuantityColor(context.Quantity)" Value="@(context.Quantity/10)" Class="rounded-lg" Style="height: 6px; background: rgba(255,255,255,0.05);" />
+                            </div>
+                        </MudTd>
+                        <MudTd>
+                            <MudIconButton Icon="@Icons.Material.Filled.MoreVert" Color="Color.Default" Size="Size.Small" />
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        </MudItem>
+
+        <!-- Quick Actions & Add -->
+        <MudItem xs="12" lg="4">
+            <MudPaper Elevation="0" Class="pa-6 glass-card mb-6" Style="background: linear-gradient(145deg, rgba(211, 47, 47, 0.05) 0%, rgba(26, 24, 33, 0.7) 100%);">
+                <MudText Typo="Typo.h6" Style="color: white; font-weight: 700;" Class="mb-4">Ajout Rapide</MudText>
+                
+                <MudTextField @bind-Value="_newProduct.Name" Label="Désignation" Variant="Variant.Filled" Margin="Margin.Dense" Class="mb-4" />
+                
+                <MudGrid Spacing="2">
+                    <MudItem xs="6">
+                        <MudNumericField @bind-Value="_newProduct.Quantity" Label="Qté" Variant="Variant.Filled" Margin="Margin.Dense" />
+                    </MudItem>
+                    <MudItem xs="6">
+                        <MudNumericField @bind-Value="_newProduct.Price" Label="Prix" Variant="Variant.Filled" Margin="Margin.Dense" />
+                    </MudItem>
+                </MudGrid>
+
+                <MudSelect @bind-Value="_newProduct.CategoryId" Label="Catégorie" T="int" Variant="Variant.Filled" Margin="Margin.Dense" Class="mt-4">
+                    <MudSelectItem Value="1">Laitier</MudSelectItem>
+                    <MudSelectItem Value="2">Boissons</MudSelectItem>
+                    <MudSelectItem Value="3">Cosmétique</MudSelectItem>
+                </MudSelect>
+
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Class="mt-6 pa-3" Style="border-radius: 12px; font-weight: 700; box-shadow: 0 4px 15px rgba(211, 47, 47, 0.2);" OnClick="HandleSave">
+                    ENREGISTRER PRODUIT
+                </MudButton>
+            </MudPaper>
+
+            <MudPaper Elevation="0" Class="pa-6 glass-card">
+                <div class="d-flex align-center justify-space-between mb-4">
+                    <MudText Typo="Typo.h6" Style="color: white; font-weight: 700;">Flux d'Activité</MudText>
+                    <MudIcon Icon="@Icons.Material.Filled.History" Size="Size.Small" Color="Color.Default" />
+                </div>
+                
+                <div class="activity-timeline">
+                    @foreach (var prod in _recentActivities)
+                    {
+                        <div class="d-flex gap-4 mb-4">
+                            <div class="d-flex flex-column align-center">
+                                <div style="width: 8px; height: 8px; border-radius: 50%; background: #00C853; box-shadow: 0 0 5px #00C853;"></div>
+                                <div style="width: 1px; flex-grow: 1; background: rgba(255,255,255,0.05); margin: 4px 0;"></div>
+                            </div>
+                            <div>
+                                <MudText Typo="Typo.body2" Style="color: white; font-weight: 600; line-height: 1.2;">@prod.Name</MudText>
+                                <MudText Typo="Typo.caption" Style="color: #555; display: block;">Ajouté au stock • @GetTimeAgo(prod.CreatedAt)</MudText>
+                            </div>
+                        </div>
+                    }
+                </div>
+            </MudPaper>
+        </MudItem>
+    </MudGrid>
+</MudContainer>
+
+@code {
+    private List<Product> _products = new();
+    private List<Product> _recentActivities = new();
+    private Product _newProduct = new() { CategoryId = 1 };
+    private bool _loading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.Identity?.IsAuthenticated ?? true)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
+        
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        _loading = true;
+        using var context = await DbFactory.CreateDbContextAsync();
+        
+        // S'assurer qu'il y a des données si vide (pour la démo)
+        if (!context.Products.Any())
+        {
+            context.Products.AddRange(new List<Product>
+            {
+                new Product { Name = "Coca Cola 1L", CategoryId = 2, Quantity = 500, Price = 12, CreatedAt = DateTime.UtcNow.AddHours(-1) },
+                new Product { Name = "Lait Centrale", CategoryId = 1, Quantity = 578, Price = 7, CreatedAt = DateTime.UtcNow.AddDays(-1) },
+                new Product { Name = "Sprite 50cl", CategoryId = 2, Quantity = 28, Price = 6, CreatedAt = DateTime.UtcNow.AddDays(-2) }
+            });
+            await context.SaveChangesAsync();
+        }
+
+        _products = await context.Products.OrderByDescending(p => p.Id).ToListAsync();
+        _recentActivities = _products.Take(3).ToList();
+        _loading = false;
+    }
+
+    private async Task HandleSave()
+    {
+        try
+        {
+            using var context = await DbFactory.CreateDbContextAsync();
+            context.Products.Add(_newProduct);
+            await context.SaveChangesAsync();
+            
+            Snackbar.Add("Produit enregistré avec succès !", Severity.Success);
+            
+            _newProduct = new Product() { CategoryId = 1 }; // Reset
+            await LoadData();
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add("Erreur lors de l'enregistrement", Severity.Error);
+        }
+    }
+
+    private async Task HandleDelete(int id)
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        var prod = await context.Products.FindAsync(id);
+        if (prod != null)
+        {
+            context.Products.Remove(prod);
+            await context.SaveChangesAsync();
+            Snackbar.Add("Produit supprimé", Severity.Info);
+            await LoadData();
+        }
+    }
+
+    private string GetCategoryName(int id) => id switch
+    {
+        1 => "Laitier",
+        2 => "Boissons",
+        3 => "Cosmétique",
+        _ => "Autre"
+    };
+
+    private string GetCategoryStyle(int id) => id switch
+    {
+        1 => "color: #2196F3; background: rgba(33, 150, 243, 0.1);",
+        2 => "color: #3F51B5; background: rgba(63, 81, 181, 0.1);",
+        3 => "color: #E91E63; background: rgba(233, 30, 99, 0.1);",
+        _ => "color: #AAA; background: rgba(170, 170, 170, 0.1);"
+    };
+
+    private Color GetQuantityColor(int qty) => qty switch
+    {
+        var n when n < 50 => Color.Error,
+        var n when n < 100 => Color.Warning,
+        _ => Color.Success
+    };
+
+    private string GetTimeAgo(DateTime dt)
+    {
+        var span = DateTime.UtcNow - dt;
+        if (span.TotalMinutes < 60) return $"Il y a {Math.Max(1, (int)span.TotalMinutes)} min";
+        if (span.TotalHours < 24) return $"Il y a {(int)span.TotalHours} h";
+        return $"Il y a {(int)span.TotalDays} j";
+    }
+}

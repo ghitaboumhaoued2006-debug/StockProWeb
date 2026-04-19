@@ -1,0 +1,125 @@
+@inherits LayoutComponentBase
+@inject CustomAuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavManager
+
+<MudThemeProvider @ref="_mudThemeProvider" @bind-IsDarkMode="@_isDarkMode" Theme="_theme" />
+<MudDialogProvider />
+<MudSnackbarProvider />
+<MudPopoverProvider />
+
+<MudLayout>
+    <MudAppBar Elevation="0" Style="background: rgba(17, 16, 22, 0.5); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); border-bottom: 1px solid rgba(255,255,255,0.05);" Dense="true">
+        <MudIconButton Icon="@Icons.Material.Filled.Menu" Color="Color.Inherit" Edge="Edge.Start" OnClick="@((e) => DrawerToggle())" />
+        <MudSpacer />
+        
+        <div class="d-none d-md-flex align-center px-4 py-1 mr-4" style="background: rgba(255,255,255,0.03); border-radius: 12px; border: 1px solid rgba(255,255,255,0.05);">
+            <MudIcon Icon="@Icons.Material.Filled.Search" Size="Size.Small" Color="Color.Default" Class="mr-2" />
+            <input type="text" placeholder="Recherche rapide..." style="background: transparent; border: none; color: white; outline: none; font-size: 13px; width: 200px;" />
+        </div>
+        
+        <AuthorizeView Context="authContext">
+            <Authorized>
+                <div class="d-flex align-center gap-4">
+                    <MudBadge Content="3" Color="Color.Error" Overlap="true" Dot="false" Size="Size.Small">
+                        <MudIconButton Icon="@Icons.Material.Filled.Notifications" Color="Color.Inherit" Size="Size.Small" />
+                    </MudBadge>
+                    
+                    <div class="d-flex align-center gap-2 px-2 py-1" style="cursor: pointer;">
+                        <div class="text-right d-none d-sm-block">
+                            <MudText Typo="Typo.caption" Style="color: white; display: block; line-height: 1; font-weight: 600;">@authContext.User.Identity?.Name</MudText>
+                            <MudText Typo="Typo.caption" Style="color: #666; display: block; line-height: 1.2;">Administrateur</MudText>
+                        </div>
+                        <MudMenu AnchorOrigin="Origin.BottomRight" TransformOrigin="Origin.TopRight" Dense="true">
+                            <ActivatorContent>
+                                <MudAvatar Color="Color.Primary" Variant="Variant.Filled" Size="Size.Small" Style="box-shadow: 0 0 10px rgba(211, 47, 47, 0.3);">@authContext.User.Identity?.Name?[0].ToString().ToUpper()</MudAvatar>
+                            </ActivatorContent>
+                            <ChildContent>
+                                <MudMenuItem Icon="@Icons.Material.Filled.Person">Mon Profil</MudMenuItem>
+                                <MudMenuItem Icon="@Icons.Material.Filled.Settings">Paramètres</MudMenuItem>
+                                <MudDivider />
+                                <MudMenuItem Icon="@Icons.Material.Filled.Logout" OnClick="HandleLogout" Color="Color.Error">Déconnexion</MudMenuItem>
+                            </ChildContent>
+                        </MudMenu>
+                    </div>
+                </div>
+            </Authorized>
+        </AuthorizeView>
+    </MudAppBar>
+    
+    <MudDrawer @bind-Open="_drawerOpen" Elevation="0" Variant="@DrawerVariant.Mini" OpenMiniOnHover="true" Style="background: #111016; border-right: 1px solid rgba(255,255,255,0.05);">
+        <MudDrawerHeader Class="pa-6">
+            <div class="d-flex align-center">
+                <div style="background: var(--primary-gradient); padding: 8px; border-radius: 10px; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 15px rgba(211, 47, 47, 0.3);">
+                    <MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Inherit" Size="Size.Medium" Style="color: white" />
+                </div>
+                @if (_drawerOpen)
+                {
+                    <div class="ml-4">
+                        <MudText Typo="Typo.h6" Class="fw-bold" Style="color: white; line-height: 1; font-family: 'Outfit', sans-serif; font-weight: 800; letter-spacing: -0.5px;">StockPro</MudText>
+                        <MudText Typo="Typo.caption" Style="color: #666; font-weight: 600;">v2.0 Beta</MudText>
+                    </div>
+                }
+            </div>
+        </MudDrawerHeader>
+        <MudNavMenu Class="mt-4">
+            <div class="px-6 py-2">
+                <MudText Typo="Typo.caption" Style="color: #444; font-weight: 800; letter-spacing: 1px;">MENU</MudText>
+            </div>
+            <MudNavLink Href="/" Match="NavLinkMatch.All" Icon="@Icons.Material.Filled.Dashboard" Class="mx-2 mb-1" Style="border-radius: 8px;">Dashboard</MudNavLink>
+            <MudNavLink Href="/products" Icon="@Icons.Material.Filled.Inventory" Class="mx-2 mb-1" Style="border-radius: 8px;">Produits</MudNavLink>
+            <MudNavLink Href="/transactions" Icon="@Icons.Material.Filled.Repeat" Class="mx-2 mb-1" Style="border-radius: 8px;">Mouvements</MudNavLink>
+            <MudNavLink Href="/users" Icon="@Icons.Material.Filled.PeopleAlt" Class="mx-2 mb-1" Style="border-radius: 8px;">Équipe</MudNavLink>
+            
+            <div class="px-6 py-2 mt-6">
+                <MudText Typo="Typo.caption" Style="color: #444; font-weight: 800; letter-spacing: 1px;">ANALYTIQUE</MudText>
+            </div>
+            <MudNavLink Href="/alerts" Icon="@Icons.Material.Filled.ErrorOutline" Class="mx-2 mb-1" Style="border-radius: 8px;">Alertes</MudNavLink>
+            <MudNavLink Href="/reports" Icon="@Icons.Material.Filled.Insights" Class="mx-2 mb-1" Style="border-radius: 8px;">Rapports</MudNavLink>
+        </MudNavMenu>
+    </MudDrawer>
+    
+    <MudMainContent Class="pa-8" Style="background: #0B0A0E; min-height: 100vh;">
+        @Body
+    </MudMainContent>
+</MudLayout>
+
+@code {
+    bool _drawerOpen = true;
+    bool _isDarkMode = true;
+    MudThemeProvider _mudThemeProvider = null!;
+
+    void DrawerToggle()
+    {
+        _drawerOpen = !_drawerOpen;
+    }
+
+    void HandleLogout()
+    {
+        AuthStateProvider.UpdateAuthenticationState(null);
+        NavManager.NavigateTo("/login");
+    }
+
+    private MudTheme _theme = new MudTheme()
+    {
+        PaletteDark = new PaletteDark()
+        {
+            Primary = "#D32F2F",
+            Secondary = "#B71C1C",
+            Background = "#111016",
+            Surface = "#1A1821",
+            AppbarBackground = "#111016",
+            DrawerBackground = "#1A1821",
+            ActionDefault = "#AAA",
+            TextPrimary = "#FFFFFF",
+            TextSecondary = "#888888",
+            Divider = "rgba(255, 255, 255, 0.05)"
+        },
+        Typography = new Typography()
+        {
+            Default = new DefaultTypography()
+            {
+                FontFamily = new[] { "Roboto", "Inter", "Helvetica", "Arial", "sans-serif" }
+            }
+        }
+    };
+}

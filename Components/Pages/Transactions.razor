@@ -1,0 +1,166 @@
+@page "/transactions"
+@using StockProWeb.Data
+@using StockProWeb.Models
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Transactions - StockPro</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-8">
+    <div class="d-flex align-center justify-space-between mb-8">
+        <MudText Typo="Typo.h4" Style="font-weight: 700; color: white;">Mouvements de Stock</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => _showForm = !_showForm)"
+                   StartIcon="@Icons.Material.Filled.Add">
+            @(_showForm ? "Annuler" : "Nouvelle Transaction")
+        </MudButton>
+    </div>
+
+    @if (_showForm)
+    {
+        <MudPaper Class="pa-6 mb-8" Style="background: #1A1821;">
+            <MudText Typo="Typo.h6" Class="mb-4">Enregistrer Transaction</MudText>
+            <div class="d-flex gap-4 flex-wrap">
+                <MudSelect @bind-Value="_editingTransaction.ProductId" Label="Produit" Variant="Variant.Outlined"
+                           Style="width: 250px;">
+                    @foreach (var product in _products)
+                    {
+                        <MudSelectItem Value="@product.Id">@product.Name</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudSelect @bind-Value="_editingTransaction.Type" Label="Type" Variant="Variant.Outlined"
+                           Style="width: 150px;">
+                    <MudSelectItem Value="@TransactionType.In">Entrée</MudSelectItem>
+                    <MudSelectItem Value="@TransactionType.Out">Sortie</MudSelectItem>
+                </MudSelect>
+                <MudTextField @bind-Value="_editingTransaction.Quantity" Label="Quantité" InputType="InputType.Number"
+                              Variant="Variant.Outlined" Style="width: 150px;" />
+            </div>
+            <div class="mt-4">
+                <MudTextField @bind-Value="_editingTransaction.Note" Label="Note" Variant="Variant.Outlined"
+                              FullWidth="true" Lines="2" />
+            </div>
+            <div class="d-flex gap-2 mt-6">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@SaveTransaction">Enregistrer</MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="@(() => { _showForm = false; ResetForm(); })">Annuler
+                </MudButton>
+            </div>
+        </MudPaper>
+    }
+
+    @if (_loading)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+    else if (_transactions.Count == 0)
+    {
+        <MudText Typo="Typo.body1" Style="color: #AAA;">Aucune transaction trouvée.</MudText>
+    }
+    else
+    {
+        <MudTable Items="@_transactions" Hover="true" Striped="true" Style="background: #1A1821;">
+            <HeaderContent>
+                <MudTh>Produit</MudTh>
+                <MudTh>Type</MudTh>
+                <MudTh>Quantité</MudTh>
+                <MudTh>Date</MudTh>
+                <MudTh>Note</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    <MudText Typo="Typo.body2">@context.Product?.Name</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudChip Size="Size.Small" Color="@(context.Type == TransactionType.In ? Color.Success : Color.Error)"
+                             T="string">
+                        @(context.Type == TransactionType.In ? "Entrée" : "Sortie")
+                    </MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudText Typo="Typo.body2">@context.Quantity</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudText Typo="Typo.body2">@context.TransactionDate.ToString("dd/MM/yyyy HH:mm")</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudText Typo="Typo.caption">@context.Note</MudText>
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    }
+</MudContainer>
+
+@code {
+    private List<Transaction> _transactions = new();
+    private List<Product> _products = new();
+    private Transaction _editingTransaction = new() { TransactionDate = DateTime.Now };
+    private bool _loading = true;
+    private bool _showForm = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.Identity?.IsAuthenticated ?? true)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            using var context = await DbFactory.CreateDbContextAsync();
+            _transactions = await context.Transactions
+                .Include(t => t.Product)
+                .OrderByDescending(t => t.TransactionDate)
+                .ToListAsync();
+            _products = await context.Products.OrderBy(p => p.Name).ToListAsync();
+            _loading = false;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void ResetForm()
+    {
+        _editingTransaction = new() { TransactionDate = DateTime.Now };
+        if (_products.Count > 0)
+            _editingTransaction.ProductId = _products[0].Id;
+    }
+
+    private async Task SaveTransaction()
+    {
+        if (_editingTransaction.ProductId == 0 || _editingTransaction.Quantity <= 0)
+        {
+            Snackbar.Add("Vérifiez les champs", Severity.Warning);
+            return;
+        }
+
+        using var context = await DbFactory.CreateDbContextAsync();
+        var product = await context.Products.FindAsync(_editingTransaction.ProductId);
+
+        if (product != null)
+        {
+            if (_editingTransaction.Type == TransactionType.In)
+                product.Quantity += _editingTransaction.Quantity;
+            else
+                product.Quantity -= _editingTransaction.Quantity;
+
+            _editingTransaction.TransactionDate = DateTime.Now;
+            context.Transactions.Add(_editingTransaction);
+            await context.SaveChangesAsync();
+            Snackbar.Add("Transaction enregistrée", Severity.Success);
+            _showForm = false;
+            ResetForm();
+            await LoadData();
+        }
+    }
+}

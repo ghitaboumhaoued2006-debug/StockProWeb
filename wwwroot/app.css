@@ -1,0 +1,47 @@
+/* Premium Design Tokens */
+:root {
+    --primary-gradient: linear-gradient(135deg, #D32F2F 0%, #B71C1C 100%);
+    --glass-bg: rgba(26, 24, 33, 0.7);
+    --glass-border: rgba(255, 255, 255, 0.08);
+    --card-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+}
+
+.glass-card {
+    background: var(--glass-bg) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--glass-border) !important;
+    box-shadow: var(--card-shadow);
+}
+
+.premium-gradient-text {
+    background: linear-gradient(to right, #ffffff, #888888);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+}
+
+.glow-on-hover:hover {
+    box-shadow: 0 0 15px rgba(211, 47, 47, 0.4);
+    transform: translateY(-2px);
+    transition: all 0.3s ease;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+    width: 6px;
+}
+::-webkit-scrollbar-track {
+    background: #111016;
+}
+::-webkit-scrollbar-thumb {
+    background: #333;
+    border-radius: 10px;
+}
+::-webkit-scrollbar-thumb:hover {
+    background: #444;
+}
+
+.mud-main-content {
+    transition: padding-left 0.3s ease;
+}
+

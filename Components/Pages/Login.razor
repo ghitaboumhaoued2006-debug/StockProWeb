@@ -1,0 +1,104 @@
+@page "/login"
+@rendermode InteractiveServer
+@layout EmptyLayout
+@using StockProWeb.Auth
+@inject IAuthenticationService AuthService
+@inject CustomAuthenticationStateProvider AuthStateProvider
+@inject NavigationManager NavManager
+@inject ISnackbar Snackbar
+
+<PageTitle>Connexion - StockPro</PageTitle>
+
+<div class="d-flex align-center justify-center" style="height: 100vh; background: #111016;">
+    <MudPaper Elevation="4" Class="pa-8"
+              Style="width: 400px; background: #1A1821; border-radius: 16px; border: 1px solid rgba(255,255,255,0.05);">
+        <div class="text-center mb-8">
+            <MudIcon Icon="@Icons.Material.Filled.Inventory2" Color="Color.Primary" Size="Size.Large" Class="mb-2" />
+            <MudText Typo="Typo.h5" Style="color: white; font-weight: 700;">Connexion</MudText>
+            <MudText Typo="Typo.body2" Style="color: #888;">Accédez à votre compte StockPro</MudText>
+        </div>
+
+        <div>
+            <MudTextField @bind-Value="_username" Label="Nom d'utilisateur ou Email" Variant="Variant.Outlined"
+                          FullWidth="true" Class="mb-4" Disabled="_isLoading" />
+            <MudTextField @bind-Value="_password" Label="Mot de passe" InputType="InputType.Password"
+                          Variant="Variant.Outlined" FullWidth="true" Class="mb-6" Disabled="_isLoading" />
+
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" FullWidth="true" Size="Size.Large"
+                       Style="border-radius: 8px; font-weight: bold;" OnClick="@HandleLogin" Disabled="_isLoading">
+                @if (_isLoading)
+                {
+                    <MudProgressCircular Class="ms-n1" Size="Size.Small" Indeterminate="true" />
+                    <MudText Class="ms-2">Connexion en cours...</MudText>
+                }
+                else
+                {
+                    <span>Se connecter</span>
+                }
+            </MudButton>
+        </div>
+
+        <div class="text-center mt-8">
+            <MudText Typo="Typo.caption" Style="color: #666;">Démo rapide :</MudText>
+            <div class="d-flex justify-center gap-2 mt-2">
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Style="color: #BBB; border-color: #333;"
+                           OnClick="@(() => SetAccount("Admin"))" Disabled="_isLoading">Admin</MudButton>
+                <MudButton Variant="Variant.Outlined" Size="Size.Small" Style="color: #BBB; border-color: #333;"
+                           OnClick="@(() => SetAccount("User"))" Disabled="_isLoading">User</MudButton>
+            </div>
+        </div>
+    </MudPaper>
+</div>
+
+@code {
+    private string _username = "";
+    private string _password = "";
+    private bool _isLoading = false;
+
+    private async Task HandleLogin()
+    {
+        if (string.IsNullOrWhiteSpace(_username) || string.IsNullOrWhiteSpace(_password))
+        {
+            Snackbar.Add("Veuillez remplir tous les champs", Severity.Warning);
+            return;
+        }
+
+        _isLoading = true;
+
+        try
+        {
+            var result = await AuthService.AuthenticateAsync(_username, _password);
+            
+            if (result.Success && result.User != null)
+            {
+                AuthStateProvider.UpdateAuthenticationState(result.User);
+                Snackbar.Add($"Bienvenue, {result.User.Username} !", Severity.Success);
+                NavManager.NavigateTo("/");
+            }
+            else
+            {
+                Snackbar.Add(result.Message, Severity.Error);
+            }
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur: {ex.Message}", Severity.Error);
+        }
+
+        _isLoading = false;
+    }
+
+    private void SetAccount(string role)
+    {
+        if (role == "Admin")
+        {
+            _username = "admin";
+            _password = "admin123";
+        }
+        else
+        {
+            _username = "user";
+            _password = "user123";
+        }
+    }
+}

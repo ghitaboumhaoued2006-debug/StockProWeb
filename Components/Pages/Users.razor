@@ -1,0 +1,189 @@
+@page "/users"
+@using StockProWeb.Data
+@using StockProWeb.Models
+@using Microsoft.EntityFrameworkCore
+@using BCrypt.Net
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Utilisateurs - StockPro</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-8">
+    <div class="d-flex align-center justify-space-between mb-8">
+        <MudText Typo="Typo.h4" Style="font-weight: 700; color: white;">Gestion des Utilisateurs</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => _showForm = !_showForm)"
+                   StartIcon="@Icons.Material.Filled.Add">
+            @(_showForm ? "Annuler" : "Ajouter Utilisateur")
+        </MudButton>
+    </div>
+
+    @if (_showForm)
+    {
+        <MudPaper Class="pa-6 mb-8" Style="background: #1A1821;">
+            <MudText Typo="Typo.h6" Class="mb-4">@(_editingUser?.Id > 0 ? "Éditer" : "Ajouter") Utilisateur</MudText>
+            <div class="d-flex gap-4 flex-wrap">
+                <MudTextField @bind-Value="_editingUser.Username" Label="Nom d'utilisateur" Variant="Variant.Outlined"
+                              Style="width: 250px;" Disabled="@(_editingUser?.Id > 0)" />
+                <MudTextField @bind-Value="_editingUser.Email" Label="Email" InputType="InputType.Email"
+                              Variant="Variant.Outlined" Style="width: 250px;" />
+                @if (_editingUser?.Id == 0)
+                {
+                    <MudTextField @bind-Value="_password" Label="Mot de passe" InputType="InputType.Password"
+                                  Variant="Variant.Outlined" Style="width: 250px;" />
+                }
+            </div>
+            <div class="d-flex gap-4 mt-4">
+                <MudSelect @bind-Value="_editingUser.Role" Label="Rôle" Variant="Variant.Outlined" Style="width: 200px;">
+                    <MudSelectItem Value="@("User")">Utilisateur</MudSelectItem>
+                    <MudSelectItem Value="@("Admin")">Administrateur</MudSelectItem>
+                </MudSelect>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@SaveUser">Enregistrer</MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="@(() => { _showForm = false; ResetForm(); })">Annuler
+                </MudButton>
+            </div>
+        </MudPaper>
+    }
+
+    @if (_loading)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+    else if (_users.Count == 0)
+    {
+        <MudText Typo="Typo.body1" Style="color: #AAA;">Aucun utilisateur trouvé.</MudText>
+    }
+    else
+    {
+        <MudTable Items="@_users" Hover="true" Striped="true" Style="background: #1A1821;">
+            <HeaderContent>
+                <MudTh>Nom d'utilisateur</MudTh>
+                <MudTh>Email</MudTh>
+                <MudTh>Rôle</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    <MudText Typo="Typo.body2">@context.Username</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudText Typo="Typo.body2">@context.Email</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudChip Size="Size.Small" Color="@(context.Role == "Admin" ? Color.Error : Color.Primary)" T="string">
+                        @context.Role</MudChip>
+                    </MudTd>
+                    <MudTd>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info"
+                                   OnClick="@(() => EditUser(context))">Éditer</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                   Disabled="@(context.Id == _currentUserId)" OnClick="@(() => DeleteUser(context.Id))">Supprimer
+                        </MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudContainer>
+
+@code {
+    private List<User> _users = new();
+    private User _editingUser = new();
+    private string _password = "";
+    private bool _loading = true;
+    private bool _showForm = false;
+    private int _currentUserId = 0;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.Identity?.IsAuthenticated ?? true)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
+
+        var userIdClaim = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier);
+        if (int.TryParse(userIdClaim?.Value, out var userId))
+        {
+            _currentUserId = userId;
+        }
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            using var context = await DbFactory.CreateDbContextAsync();
+            _users = await context.Users
+                .OrderByDescending(u => u.Id)
+                .ToListAsync();
+            _loading = false;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void EditUser(User user)
+    {
+        _editingUser = new User { Id = user.Id, Username = user.Username, Email = user.Email, Role = user.Role };
+        _password = "";
+        _showForm = true;
+    }
+
+    private void ResetForm()
+    {
+        _editingUser = new();
+        _password = "";
+    }
+
+    private async Task SaveUser()
+    {
+        if (string.IsNullOrWhiteSpace(_editingUser.Username) || string.IsNullOrWhiteSpace(_editingUser.Email))
+        {
+            Snackbar.Add("Remplissez tous les champs", Severity.Warning);
+            return;
+        }
+
+        using var context = await DbFactory.CreateDbContextAsync();
+
+        if (_editingUser.Id > 0)
+        {
+            context.Users.Update(_editingUser);
+            Snackbar.Add("Utilisateur mis à jour", Severity.Success);
+        }
+        else
+        {
+            if (string.IsNullOrWhiteSpace(_password))
+            {
+                Snackbar.Add("Le mot de passe est requis", Severity.Warning);
+                return;
+            }
+            _editingUser.Password = BCrypt.HashPassword(_password);
+            context.Users.Add(_editingUser);
+            Snackbar.Add("Utilisateur ajouté", Severity.Success);
+        }
+
+        await context.SaveChangesAsync();
+        _showForm = false;
+        ResetForm();
+        await LoadData();
+    }
+
+    private async Task DeleteUser(int id)
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        var user = await context.Users.FindAsync(id);
+        if (user != null)
+        {
+            context.Users.Remove(user);
+            await context.SaveChangesAsync();
+            Snackbar.Add("Utilisateur supprimé", Severity.Success);
+            await LoadData();
+        }
+    }
+}

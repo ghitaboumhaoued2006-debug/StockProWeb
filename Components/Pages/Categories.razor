@@ -1,0 +1,155 @@
+@page "/categories"
+@using StockProWeb.Data
+@using StockProWeb.Models
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Catégories - StockPro</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-8">
+    <div class="d-flex align-center justify-space-between mb-8">
+        <MudText Typo="Typo.h4" Style="font-weight: 700; color: white;">Gestion des Catégories</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => _showForm = !_showForm)"
+                   StartIcon="@Icons.Material.Filled.Add">
+            @(_showForm ? "Annuler" : "Ajouter Catégorie")
+        </MudButton>
+    </div>
+
+    @if (_showForm)
+    {
+        <MudPaper Class="pa-6 mb-8" Style="background: #1A1821;">
+            <MudText Typo="Typo.h6" Class="mb-4">@(_editingCategory?.Id > 0 ? "Éditer" : "Ajouter") Catégorie</MudText>
+            <div class="d-flex gap-4">
+                <MudTextField @bind-Value="_editingCategory.Name" Label="Nom" Variant="Variant.Outlined"
+                              Style="width: 300px;" />
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@SaveCategory">Enregistrer</MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="@(() => { _showForm = false; ResetForm(); })">Annuler
+                </MudButton>
+            </div>
+        </MudPaper>
+    }
+
+    @if (_loading)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+    else if (_categories.Count == 0)
+    {
+        <MudText Typo="Typo.body1" Style="color: #AAA;">Aucune catégorie trouvée.</MudText>
+    }
+    else
+    {
+        <MudTable Items="@_categories" Hover="true" Striped="true" Style="background: #1A1821;">
+            <HeaderContent>
+                <MudTh>Nom</MudTh>
+                <MudTh>Nombre de produits</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    <MudText Typo="Typo.body2">@context.Name</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudChip Size="Size.Small" T="string">@(context.Products?.Count ?? 0)</MudChip>
+                </MudTd>
+                <MudTd>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info"
+                               OnClick="@(() => EditCategory(context))">Éditer</MudButton>
+                    <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                               Disabled="@((context.Products?.Count ?? 0) > 0)" OnClick="@(() => DeleteCategory(context.Id))">
+                        Supprimer</MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudContainer>
+
+@code {
+    private List<Category> _categories = new();
+    private Category _editingCategory = new();
+    private bool _loading = true;
+    private bool _showForm = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.Identity?.IsAuthenticated ?? true)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            using var context = await DbFactory.CreateDbContextAsync();
+            _categories = await context.Categories
+                .Include(c => c.Products)
+                .OrderBy(c => c.Name)
+                .ToListAsync();
+            _loading = false;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void EditCategory(Category category)
+    {
+        _editingCategory = new Category { Id = category.Id, Name = category.Name };
+        _showForm = true;
+    }
+
+    private void ResetForm()
+    {
+        _editingCategory = new();
+    }
+
+    private async Task SaveCategory()
+    {
+        if (string.IsNullOrWhiteSpace(_editingCategory.Name))
+        {
+            Snackbar.Add("Le nom est requis", Severity.Warning);
+            return;
+        }
+
+        using var context = await DbFactory.CreateDbContextAsync();
+
+        if (_editingCategory.Id > 0)
+        {
+            context.Categories.Update(_editingCategory);
+            Snackbar.Add("Catégorie mise à jour", Severity.Success);
+        }
+        else
+        {
+            context.Categories.Add(_editingCategory);
+            Snackbar.Add("Catégorie ajoutée", Severity.Success);
+        }
+
+        await context.SaveChangesAsync();
+        _showForm = false;
+        ResetForm();
+        await LoadData();
+    }
+
+    private async Task DeleteCategory(int id)
+    {
+        using var context = await DbFactory.CreateDbContextAsync();
+        var category = await context.Categories.FindAsync(id);
+        if (category != null)
+        {
+            context.Categories.Remove(category);
+            await context.SaveChangesAsync();
+            Snackbar.Add("Catégorie supprimée", Severity.Success);
+            await LoadData();
+        }
+    }
+}

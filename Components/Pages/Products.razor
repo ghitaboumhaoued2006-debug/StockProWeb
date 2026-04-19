@@ -1,0 +1,221 @@
+@page "/products"
+@using StockProWeb.Data
+@using StockProWeb.Models
+@using Microsoft.EntityFrameworkCore
+@inject IDbContextFactory<AppDbContext> DbFactory
+@inject ISnackbar Snackbar
+@inject NavigationManager NavManager
+@inject AuthenticationStateProvider AuthStateProvider
+
+<PageTitle>Produits - StockPro</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-8">
+    <div class="d-flex align-center justify-space-between mb-8">
+        <MudText Typo="Typo.h4" Style="font-weight: 700; color: white;">Gestion des Produits</MudText>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@(() => _showForm = !_showForm)"
+                   StartIcon="@Icons.Material.Filled.Add">
+            @(_showForm ? "Annuler" : "Ajouter Produit")
+        </MudButton>
+    </div>
+
+    @if (_showForm)
+    {
+        <MudPaper Class="pa-6 mb-8" Style="background: #1A1821;">
+            <MudText Typo="Typo.h6" Class="mb-4">@(_editingProduct?.Id > 0 ? "Éditer" : "Ajouter") Produit</MudText>
+            <div class="d-flex gap-4 flex-wrap">
+                <MudTextField @bind-Value="_editingProduct.Name" Label="Nom" Variant="Variant.Outlined"
+                              Style="width: 300px;" />
+                <MudSelect @bind-Value="_editingProduct.CategoryId" Label="Catégorie" Variant="Variant.Outlined"
+                           Style="width: 200px;">
+                    @foreach (var cat in _categories)
+                    {
+                        <MudSelectItem Value="@cat.Id">@cat.Name</MudSelectItem>
+                    }
+                </MudSelect>
+                <MudTextField @bind-Value="_editingProduct.Quantity" Label="Quantité" InputType="InputType.Number"
+                              Variant="Variant.Outlined" Style="width: 150px;" />
+                <MudTextField @bind-Value="_editingProduct.Price" Label="Prix (DH)" InputType="InputType.Number" Step="0.01"
+                              Variant="Variant.Outlined" Style="width: 150px;" />
+            </div>
+            <div class="d-flex gap-4 flex-wrap mt-4">
+                <MudTextField @bind-Value="@_expirationDate" Label="Date expiration" InputType="InputType.Date"
+                              Variant="Variant.Outlined" Style="width: 200px;" />
+                <MudTextField @bind-Value="_editingProduct.Barcode" Label="Code-barres" Variant="Variant.Outlined"
+                              Style="width: 200px;" />
+            </div>
+            <div class="d-flex gap-2 mt-6">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="@SaveProduct">Enregistrer</MudButton>
+                <MudButton Variant="Variant.Outlined" OnClick="@(() => { _showForm = false; ResetForm(); })">Annuler
+                </MudButton>
+            </div>
+        </MudPaper>
+    }
+
+    @if (_loading)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+    else if (_products.Count == 0)
+    {
+        <MudText Typo="Typo.body1" Style="color: #AAA;">Aucun produit trouvé.</MudText>
+    }
+    else
+    {
+        <MudTable Items="@_products" Hover="true" Striped="true" Style="background: #1A1821;">
+            <HeaderContent>
+                <MudTh>Nom</MudTh>
+                <MudTh>Catégorie</MudTh>
+                <MudTh>Quantité</MudTh>
+                <MudTh>Prix (DH)</MudTh>
+                <MudTh>Date Expiration</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd>
+                    <MudText Typo="Typo.body2">@context.Name</MudText>
+                </MudTd>
+                <MudTd>
+                    <MudChip Size="Size.Small" Color="Color.Primary" T="string">@_categories.FirstOrDefault(c => c.Id ==
+                                                                    context.CategoryId)?.Name</MudChip>
+                    </MudTd>
+                    <MudTd>
+                        <MudText Typo="Typo.body2">@context.Quantity</MudText>
+                    </MudTd>
+                    <MudTd>
+                        <MudText Typo="Typo.body2">@context.Price.ToString("F2")</MudText>
+                    </MudTd>
+                    <MudTd>
+                        <MudText Typo="Typo.body2">
+                            @if (context.ExpirationDate.HasValue)
+                            {
+                                @context.ExpirationDate.Value.ToString("dd/MM/yyyy")
+                            }
+                            else
+                            {
+                                <span>N/A</span>
+                            }
+                        </MudText>
+                    </MudTd>
+                    <MudTd>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Info"
+                                   OnClick="@(() => EditProduct(context))">Éditer</MudButton>
+                        <MudButton Size="Size.Small" Variant="Variant.Outlined" Color="Color.Error"
+                                   OnClick="@(() => DeleteProduct(context.Id))">Supprimer</MudButton>
+                    </MudTd>
+                </RowTemplate>
+            </MudTable>
+        }
+    </MudContainer>
+
+@code {
+    private List<Product> _products = new();
+    private List<Category> _categories = new();
+    private Product _editingProduct = new() { CategoryId = 1 };
+    private string _expirationDate = "";
+    private bool _loading = true;
+    private bool _showForm = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthStateProvider.GetAuthenticationStateAsync();
+        if (!authState.User.Identity?.IsAuthenticated ?? true)
+        {
+            NavManager.NavigateTo("/login");
+            return;
+        }
+
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            using var context = await DbFactory.CreateDbContextAsync();
+            _products = await context.Products
+                .Include(p => p.Category)
+                .OrderByDescending(p => p.Id)
+                .ToListAsync();
+            _categories = await context.Categories.ToListAsync();
+            _loading = false;
+        }
+        catch (Exception ex)
+        {
+            Snackbar.Add($"Erreur: {ex.Message}", Severity.Error);
+        }
+    }
+
+    private void EditProduct(Product product)
+    {
+        _editingProduct = new Product
+        {
+            Id = product.Id,
+            Name = product.Name,
+            CategoryId = product.CategoryId,
+            Quantity = product.Quantity,
+            Price = product.Price,
+            ExpirationDate = product.ExpirationDate,
+            Barcode = product.Barcode
+        };
+        _expirationDate = product.ExpirationDate?.ToString("yyyy-MM-dd") ?? "";
+        _showForm = true;
+    }
+
+    private void ResetForm()
+    {
+        _editingProduct = new() { CategoryId = 1 };
+        _expirationDate = "";
+    }
+
+    private async Task SaveProduct()
+    {
+        if (string.IsNullOrWhiteSpace(_editingProduct.Name))
+        {
+            Snackbar.Add("Le nom du produit est requis", Severity.Warning);
+            return;
+        }
+
+        if (!string.IsNullOrEmpty(_expirationDate) && DateTime.TryParse(_expirationDate, out var date))
+        {
+            _editingProduct.ExpirationDate = date;
+        }
+
+        using var context = await DbFactory.CreateDbContextAsync();
+
+        if (_editingProduct.Id > 0)
+        {
+            context.Products.Update(_editingProduct);
+            Snackbar.Add("Produit mis à jour", Severity.Success);
+        }
+        else
+        {
+            _editingProduct.CreatedAt = DateTime.Now;
+            context.Products.Add(_editingProduct);
+            Snackbar.Add("Produit ajouté", Severity.Success);
+        }
+
+        await context.SaveChangesAsync();
+        _showForm = false;
+        ResetForm();
+        await LoadData();
+    }
+
+    private async Task DeleteProduct(int id)
+    {
+        var parameters = new DialogParameters();
+        parameters.Add("Text", "Êtes-vous sûr de vouloir supprimer ce produit?");
+        parameters.Add("Title", "Confirmer la suppression");
+        parameters.Add("YesText", "Supprimer");
+        parameters.Add("CancelText", "Annuler");
+
+        using var context = await DbFactory.CreateDbContextAsync();
+        var product = await context.Products.FindAsync(id);
+        if (product != null)
+        {
+            context.Products.Remove(product);
+            await context.SaveChangesAsync();
+            Snackbar.Add("Produit supprimé", Severity.Success);
+            await LoadData();
+        }
+    }
+}
